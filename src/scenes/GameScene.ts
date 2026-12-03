@@ -27,6 +27,8 @@ export class GameScene extends Phaser.Scene {
   private coreHealth: number = balance.coreMaxHealth;
   private hudText: Phaser.GameObjects.Text | null = null;
   private isGameOver = false;
+  private isPaused = false;
+  private pauseTexts: { text: Phaser.GameObjects.Text; offsetY: number }[] = [];
 
   constructor() {
     super({ key: 'GameScene' });
@@ -41,6 +43,8 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.coreHealth = balance.coreMaxHealth;
     this.isGameOver = false;
+    this.isPaused = false;
+    this.pauseTexts = [];
 
     this.updateCenter(this.scale.width, this.scale.height);
     this.core = this.add.circle(
@@ -59,16 +63,19 @@ export class GameScene extends Phaser.Scene {
       })
       .setDepth(10);
 
+    this.createPauseTexts();
     this.startSpawnTimer();
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.handlePointerInput, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.handlePointerInput, this);
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+    this.game.events.on(Phaser.Core.Events.BLUR, this.handlePause, this);
+    this.game.events.on(Phaser.Core.Events.HIDDEN, this.handlePause, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
   }
 
   override update(_time: number, delta: number): void {
-    if (this.isGameOver) {
+    if (this.isGameOver || this.isPaused) {
       return;
     }
 
@@ -234,10 +241,68 @@ export class GameScene extends Phaser.Scene {
     this.hasPointerMoved = true;
   }
 
+  private createPauseTexts(): void {
+    const entries: { content: string; fontSize: string; offsetY: number }[] = [
+      { content: 'Paused', fontSize: '40px', offsetY: -20 },
+      { content: 'Tap or click to resume', fontSize: '20px', offsetY: 24 },
+    ];
+
+    this.pauseTexts = entries.map((entry) => {
+      const text = this.add
+        .text(this.centerX, this.centerY + entry.offsetY, entry.content, {
+          fontSize: entry.fontSize,
+          color: '#ffffff',
+        })
+        .setOrigin(0.5)
+        .setDepth(20)
+        .setVisible(false);
+      return { text, offsetY: entry.offsetY };
+    });
+  }
+
+  private setPauseTextsVisible(visible: boolean): void {
+    for (const item of this.pauseTexts) {
+      item.text.setVisible(visible);
+    }
+  }
+
+  private positionPauseTexts(): void {
+    for (const item of this.pauseTexts) {
+      item.text.setPosition(this.centerX, this.centerY + item.offsetY);
+    }
+  }
+
+  private handlePause(): void {
+    if (this.isGameOver || this.isPaused) {
+      return;
+    }
+    this.isPaused = true;
+
+    if (this.spawnTimer) {
+      this.spawnTimer.paused = true;
+    }
+
+    this.setPauseTextsVisible(true);
+    this.input.once(Phaser.Input.Events.POINTER_DOWN, this.handleResume, this);
+  }
+
+  private handleResume(): void {
+    if (!this.isPaused || this.isGameOver) {
+      return;
+    }
+    this.isPaused = false;
+
+    this.setPauseTextsVisible(false);
+    if (this.spawnTimer) {
+      this.spawnTimer.paused = false;
+    }
+  }
+
   private handleResize(gameSize: Phaser.Structs.Size): void {
     this.updateCenter(gameSize.width, gameSize.height);
     this.core?.setPosition(this.centerX, this.centerY);
     this.drawShield();
+    this.positionPauseTexts();
   }
 
   private handleShutdown(): void {
@@ -246,9 +311,17 @@ export class GameScene extends Phaser.Scene {
 
     this.clearMeteors();
 
+    for (const item of this.pauseTexts) {
+      item.text.destroy();
+    }
+    this.pauseTexts = [];
+
     this.input.off(Phaser.Input.Events.POINTER_MOVE, this.handlePointerInput, this);
     this.input.off(Phaser.Input.Events.POINTER_DOWN, this.handlePointerInput, this);
+    this.input.off(Phaser.Input.Events.POINTER_DOWN, this.handleResume, this);
     this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+    this.game.events.off(Phaser.Core.Events.BLUR, this.handlePause, this);
+    this.game.events.off(Phaser.Core.Events.HIDDEN, this.handlePause, this);
   }
 
   private updateCenter(width: number, height: number): void {
