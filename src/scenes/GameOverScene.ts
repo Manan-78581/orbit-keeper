@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { balance } from '../config/balance';
+import { getHighScore } from '../services/SaveService';
 
 interface GameOverData {
   score?: number;
@@ -24,9 +25,10 @@ export class GameOverScene extends Phaser.Scene {
     const centerY = this.scale.height / 2;
 
     const entries: { content: string; fontSize: string; offsetY: number }[] = [
-      { content: 'Game over', fontSize: '40px', offsetY: -36 },
-      { content: `Score: ${this.score}`, fontSize: '24px', offsetY: 8 },
-      { content: 'Tap or click to play again', fontSize: '18px', offsetY: 48 },
+      { content: 'Game over', fontSize: '40px', offsetY: -54 },
+      { content: `Score: ${this.score}`, fontSize: '24px', offsetY: -8 },
+      { content: `Best: ${getHighScore()}`, fontSize: '22px', offsetY: 28 },
+      { content: 'Tap or click to play again', fontSize: '18px', offsetY: 70 },
     ];
 
     this.texts = entries.map((entry) => {

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { balance } from '../config/balance';
 import { waves } from '../data/waves';
+import { saveHighScore } from '../services/SaveService';
 import { isAngleInArc } from '../systems/CollisionSystem';
 import { WaveManager } from '../systems/WaveManager';
 import { createRng } from '../utils/rng';
@@ -179,6 +180,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnTimer = null;
     this.clearMeteors();
 
+    saveHighScore(this.score);
     this.scene.start('GameOverScene', { score: this.score });
   }
 
