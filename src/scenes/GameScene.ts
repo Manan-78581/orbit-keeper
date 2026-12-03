@@ -22,8 +22,6 @@ export class GameScene extends Phaser.Scene {
   private coreHealth: number = balance.coreMaxHealth;
   private hudText: Phaser.GameObjects.Text | null = null;
   private isGameOver = false;
-  private restartTimer: Phaser.Time.TimerEvent | null = null;
-  private gameOverTexts: { text: Phaser.GameObjects.Text; offsetY: number }[] = [];
 
   constructor() {
     super({ key: 'GameScene' });
@@ -37,8 +35,6 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.coreHealth = balance.coreMaxHealth;
     this.isGameOver = false;
-    this.restartTimer = null;
-    this.gameOverTexts = [];
 
     this.updateCenter(this.scale.width, this.scale.height);
     this.core = this.add.circle(
@@ -158,38 +154,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnTimer = null;
     this.clearMeteors();
 
-    this.input.off(Phaser.Input.Events.POINTER_MOVE, this.handlePointerInput, this);
-    this.input.off(Phaser.Input.Events.POINTER_DOWN, this.handlePointerInput, this);
-
-    this.showGameOverText();
-    this.restartTimer = this.time.delayedCall(balance.restartDelayMs, () => {
-      this.input.once(Phaser.Input.Events.POINTER_DOWN, this.handleRestart, this);
-    });
-  }
-
-  private showGameOverText(): void {
-    const entries: { content: string; fontSize: string; offsetY: number }[] = [
-      { content: 'Game over', fontSize: '40px', offsetY: -36 },
-      { content: `Score: ${this.score}`, fontSize: '24px', offsetY: 8 },
-      { content: 'Tap or click to play again', fontSize: '18px', offsetY: 48 },
-    ];
-
-    this.gameOverTexts = entries.map((entry) => {
-      const text = this.add
-        .text(this.centerX, this.centerY + entry.offsetY, entry.content, {
-          fontSize: entry.fontSize,
-          color: '#ffffff',
-        })
-        .setOrigin(0.5)
-        .setDepth(20);
-      return { text, offsetY: entry.offsetY };
-    });
-  }
-
-  private positionGameOverText(): void {
-    for (const item of this.gameOverTexts) {
-      item.text.setPosition(this.centerX, this.centerY + item.offsetY);
-    }
+    this.scene.start('GameOverScene', { score: this.score });
   }
 
   private clearMeteors(): void {
@@ -197,10 +162,6 @@ export class GameScene extends Phaser.Scene {
       meteor.shape.destroy();
     }
     this.meteors = [];
-  }
-
-  private handleRestart(): void {
-    this.scene.restart();
   }
 
   private formatHudText(): string {
@@ -250,22 +211,16 @@ export class GameScene extends Phaser.Scene {
     this.updateCenter(gameSize.width, gameSize.height);
     this.core?.setPosition(this.centerX, this.centerY);
     this.drawShield();
-    this.positionGameOverText();
   }
 
   private handleShutdown(): void {
     this.spawnTimer?.remove(false);
     this.spawnTimer = null;
 
-    this.restartTimer?.remove(false);
-    this.restartTimer = null;
-
     this.clearMeteors();
-    this.gameOverTexts = [];
 
     this.input.off(Phaser.Input.Events.POINTER_MOVE, this.handlePointerInput, this);
     this.input.off(Phaser.Input.Events.POINTER_DOWN, this.handlePointerInput, this);
-    this.input.off(Phaser.Input.Events.POINTER_DOWN, this.handleRestart, this);
     this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
   }
 
