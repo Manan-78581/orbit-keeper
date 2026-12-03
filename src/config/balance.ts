@@ -6,8 +6,6 @@ export const balance = {
   shieldThickness: 8,
   shieldFollowSpeed: 12,
   meteorRadius: 9,
-  meteorSpeed: 90,
-  spawnIntervalMs: 1100,
   runSeed: 12345,
   scorePerBlock: 10,
   restartDelayMs: 600,

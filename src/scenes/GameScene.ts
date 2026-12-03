@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
 import { balance } from '../config/balance';
+import { waves } from '../data/waves';
 import { isAngleInArc } from '../systems/CollisionSystem';
+import { WaveManager } from '../systems/WaveManager';
 import { createRng } from '../utils/rng';
 
 interface ActiveMeteor {
   shape: Phaser.GameObjects.Arc;
   shieldChecked: boolean;
+  speed: number;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -16,6 +19,7 @@ export class GameScene extends Phaser.Scene {
   private shieldAngle = -Math.PI / 2;
   private hasPointerMoved = false;
   private rng: () => number = createRng(balance.runSeed);
+  private waveManager = new WaveManager(waves);
   private meteors: ActiveMeteor[] = [];
   private spawnTimer: Phaser.Time.TimerEvent | null = null;
   private score = 0;
@@ -31,6 +35,7 @@ export class GameScene extends Phaser.Scene {
     this.shieldAngle = -Math.PI / 2;
     this.hasPointerMoved = false;
     this.rng = createRng(balance.runSeed);
+    this.waveManager = new WaveManager(waves);
     this.meteors = [];
     this.score = 0;
     this.coreHealth = balance.coreMaxHealth;
@@ -53,12 +58,7 @@ export class GameScene extends Phaser.Scene {
       })
       .setDepth(10);
 
-    this.spawnTimer = this.time.addEvent({
-      delay: balance.spawnIntervalMs,
-      callback: this.spawnMeteor,
-      callbackScope: this,
-      loop: true,
-    });
+    this.startSpawnTimer();
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.handlePointerInput, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.handlePointerInput, this);
@@ -86,7 +86,21 @@ export class GameScene extends Phaser.Scene {
     this.drawShield();
   }
 
+  private startSpawnTimer(): void {
+    this.spawnTimer?.remove(false);
+    this.spawnTimer = this.time.addEvent({
+      delay: this.waveManager.getWave().spawnIntervalMs,
+      callback: this.spawnMeteor,
+      callbackScope: this,
+      loop: true,
+    });
+  }
+
   private spawnMeteor(): void {
+    if (!this.waveManager.canSpawn()) {
+      return;
+    }
+
     const angle = this.rng() * Math.PI * 2;
     const halfDiagonal = Math.hypot(this.scale.width, this.scale.height) / 2;
     const spawnDistance = halfDiagonal + 30;
@@ -94,11 +108,15 @@ export class GameScene extends Phaser.Scene {
     const y = this.centerY + Math.sin(angle) * spawnDistance;
 
     const shape = this.add.circle(x, y, balance.meteorRadius, 0xfb7185);
-    this.meteors.push({ shape, shieldChecked: false });
+    this.meteors.push({
+      shape,
+      shieldChecked: false,
+      speed: this.waveManager.getWave().speed,
+    });
+    this.waveManager.recordSpawn();
   }
 
   private updateMeteors(dt: number): void {
-    const step = balance.meteorSpeed * dt;
     const shieldArcRadians = Phaser.Math.DegToRad(balance.shieldArcDegrees);
 
     for (let i = this.meteors.length - 1; i >= 0; i -= 1) {
@@ -108,6 +126,7 @@ export class GameScene extends Phaser.Scene {
       const distance = Math.hypot(dx, dy);
 
       if (distance > balance.coreRadius) {
+        const step = meteor.speed * dt;
         meteor.shape.x += (dx / distance) * step;
         meteor.shape.y += (dy / distance) * step;
       }
@@ -142,6 +161,12 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+
+    if (this.waveManager.isWaveCleared(this.meteors.length)) {
+      this.waveManager.nextWave();
+      this.updateHud();
+      this.startSpawnTimer();
+    }
   }
 
   private triggerGameOver(): void {
@@ -165,7 +190,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private formatHudText(): string {
-    return `Score: ${this.score}\nHealth: ${this.coreHealth}`;
+    return `Score: ${this.score}\nHealth: ${this.coreHealth}\nWave: ${this.waveManager.getWaveNumber()}`;
   }
 
   private updateHud(): void {
